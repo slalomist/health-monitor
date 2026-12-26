@@ -4,6 +4,15 @@
 
 Health Monitor is a menu bar app for Apple silicon Macs. Click the pulse icon to see CPU load, memory pressure, free disk space, battery health, and network speeds. Open a card for details. The panel refreshes about every three seconds while open.
 
+## Screenshots
+
+<p>
+  <img src="Resources/health-monitor-overview.png" width="360" alt="Dark panel showing CPU load, temperature, memory, disk space, battery, devices, and network">
+  <img src="Resources/health-monitor-details.png" width="360" alt="Light panel with expanded battery, device, and network readings">
+</p>
+
+The screenshots show the Russian interface with sample readings.
+
 ## Install
 
 1. Download `Health-Monitor-1.1.1-macOS-arm64.zip` from the [v1.1.1 release](https://github.com/slalomist/health-monitor/releases/tag/v1.1.1).
