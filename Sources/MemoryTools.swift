@@ -6,7 +6,7 @@ struct MemoryTools: View {
         let app: NSRunningApplication
         let bytes: UInt64
         var id: pid_t { app.processIdentifier }
-        var name: String { app.localizedName ?? "Приложение" }
+        var name: String { app.localizedName ?? L10n.text("App") }
     }
 
     @ViewState private var apps: [Entry] = []
@@ -16,35 +16,35 @@ struct MemoryTools: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let entry = selection {
-                Text("Закрыть «\(entry.name)»? Сначала сохраните документы.")
+                Text(L10n.text("Quit “%@”? Save your documents first.", entry.name))
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Button("Отмена") { selection = nil }
-                    Button("Закрыть приложение") {
+                    Button(L10n.text("Cancel")) { selection = nil }
+                    Button(L10n.text("Quit app")) {
                         selection = nil
                         message = !entry.app.isTerminated && entry.app.terminate()
-                            ? "Запрос отправлен. Проверьте окна приложения." : "Не удалось запросить закрытие."
+                            ? L10n.text("Quit requested. Check the app’s windows.") : L10n.text("Could not request that the app quit.")
                         refresh()
                     }
                 }
             } else {
                 if !apps.isEmpty {
-                    Text("Основные процессы приложений · в ОЗУ").foregroundStyle(.secondary)
+                    Text(L10n.text("Main app processes · in memory")).foregroundStyle(.secondary)
                     ForEach(apps) { entry in
                         HStack {
                             Text(entry.name).lineLimit(1)
                             Spacer()
-                            Text(ByteCountFormatter.string(fromByteCount: Int64(clamping: entry.bytes), countStyle: .memory))
-                            Button("Закрыть…") { selection = entry }
+                            Text(MetricText.residentMemory(entry.bytes))
+                            Button(L10n.text("Quit…")) { selection = entry }
                         }
                     }
                 }
                 if let message { Text(message).fixedSize(horizontal: false, vertical: true) }
                 HStack {
-                    Button("Мониторинг системы") {
+                    Button(L10n.text("Activity Monitor")) {
                         NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"))
                     }
-                    Button("Обновить") { message = nil; refresh() }
+                    Button(L10n.text("Refresh")) { message = nil; refresh() }
                 }
             }
         }

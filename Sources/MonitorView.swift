@@ -24,7 +24,7 @@ struct MonitorView: View {
     private let spacing: CGFloat = 8
     private var snapshot: Snapshot? { monitor.snapshot }
     private var healthFallback: String {
-        snapshot?.healthSampling == false ? "Нет данных" : "Измеряем…"
+        snapshot?.healthSampling == false ? L10n.text("No data") : L10n.text("Measuring…")
     }
     private var accent: Color {
         colorScheme == .dark ? Color(red: 0.49, green: 0.91, blue: 0.69)
@@ -54,7 +54,7 @@ struct MonitorView: View {
                         Button {
                             monitor.toggle(.memory)
                         } label: {
-                            Label("Мало памяти. Выберите, что закрыть", systemImage: "exclamationmark.triangle.fill")
+                            Label(L10n.text("Memory is low. Choose an app to quit"), systemImage: "exclamationmark.triangle.fill")
                                 .font(.system(size: 12, weight: .medium))
                                 .frame(maxWidth: .infinity)
                         }
@@ -115,7 +115,7 @@ struct MonitorView: View {
                     .modifier(GlassBadge(opaque: opaque))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Закрыть панель")
+            .accessibilityLabel(L10n.text("Close panel"))
         }
         .padding(.horizontal, 16)
         .frame(height: Self.headerHeight)
@@ -125,7 +125,7 @@ struct MonitorView: View {
         VStack(alignment: .leading, spacing: 7) {
             Divider()
             HStack(spacing: 9) {
-                Toggle("Запускать при входе в macOS", isOn: Binding(
+                Toggle(L10n.text("Launch at login"), isOn: Binding(
                     get: { login.requested },
                     set: { login.apply($0) }
                 ))
@@ -133,7 +133,7 @@ struct MonitorView: View {
                 .controlSize(.small)
                 .font(.system(size: 11, weight: .medium))
                 Spacer(minLength: 0)
-                Button("Завершить") { NSApplication.shared.terminate(nil) }
+                Button(L10n.text("Quit")) { NSApplication.shared.terminate(nil) }
                     .controlSize(.small)
             }
             if let message = login.message {
@@ -142,15 +142,15 @@ struct MonitorView: View {
                     .foregroundStyle(secondaryText)
                 HStack(spacing: 10) {
                     if login.status == .requiresApproval {
-                        Button("Настройки macOS") { SMAppService.openSystemSettingsLoginItems() }
+                        Button(L10n.text("System Settings")) { SMAppService.openSystemSettingsLoginItems() }
                     }
                     if login.canRetry {
-                        Button("Повторить") { login.apply(login.requested) }
+                        Button(L10n.text("Retry")) { login.apply(login.requested) }
                     }
                 }
                 .controlSize(.small)
             } else if login.failed {
-                Button("Повторить настройку автозапуска") { login.apply(login.requested) }
+                Button(L10n.text("Retry login item setup")) { login.apply(login.requested) }
                     .controlSize(.small)
             }
         }
@@ -250,8 +250,8 @@ struct MonitorView: View {
             }
         }
         .accessibilityLabel(card.title)
-        .accessibilityValue(([metric.value, metric.subtitle].compactMap { $0 } + [open ? "Раскрыто" : "Свёрнуто"]).joined(separator: ", "))
-        .accessibilityHint(open ? "Свернуть подробности" : "Показать подробности")
+        .accessibilityValue(([metric.value, metric.subtitle].compactMap { $0 } + [open ? L10n.text("Expanded") : L10n.text("Collapsed")]).joined(separator: ", "))
+        .accessibilityHint(open ? L10n.text("Hide details") : L10n.text("Show details"))
     }
 
     private func metricIcon(_ card: Card) -> some View {
@@ -315,18 +315,18 @@ struct MonitorView: View {
     }
 
     private func summary(_ card: Card) -> Summary {
-        let awaiting = snapshot == nil ? "Измеряем…" : "Нет данных"
+        let awaiting = snapshot == nil ? L10n.text("Measuring…") : L10n.text("No data")
         switch card {
         case .storage:
             guard let disk = snapshot?.storage,
                   let free = disk.availablePercent else {
-                return .init(value: awaiting, subtitle: "Свободно", available: false)
+                return .init(value: awaiting, subtitle: L10n.text("Free"), available: false)
             }
             return .init(value: MetricText.bytes(disk.available),
-                         subtitle: "Свободно · " + MetricText.percent(free), progress: free)
+                         subtitle: L10n.text("Free · %@", MetricText.percent(free)), progress: free)
         case .memory:
             let pressure = monitor.pressure
-            let pressureText = pressure.map { "Нагрузка · " + $0.rawValue } ?? "Использовано"
+            let pressureText = pressure.map { L10n.text("Pressure · %@", $0.label) } ?? L10n.text("Used")
             guard let memory = snapshot?.memory else {
                 return .init(value: awaiting, subtitle: pressureText, statusColor: statusColor(pressure), available: false)
             }
@@ -337,33 +337,34 @@ struct MonitorView: View {
             let battery = snapshot?.battery
             let charge = battery?.charge
             let capacity = battery?.maximumCapacity.map { MetricText.percent($0) } ?? healthFallback
-            let power = battery?.onAC.map { $0 ? "От сети" : "От батареи" }
-                ?? (snapshot == nil ? "" : "Питание неизвестно")
-            let subtitle = ([power, "Макс. ёмкость \(capacity)"].filter { !$0.isEmpty }).joined(separator: " · ")
+            let power = battery?.onAC.map { $0 ? L10n.text("On AC power") : L10n.text("On battery") }
+                ?? (snapshot == nil ? "" : L10n.text("Power source unknown"))
+            let subtitle = ([power, L10n.text("Max capacity %@", capacity)].filter { !$0.isEmpty }).joined(separator: " · ")
             return .init(value: charge.map { MetricText.percent($0) } ?? awaiting, subtitle: subtitle,
                          progress: charge, available: charge != nil)
         case .cpu:
             let cpu = snapshot?.cpu
-            let loading = snapshot?.cpuSampling == true ? "Измеряем…" : awaiting
+            let loading = snapshot?.cpuSampling == true ? L10n.text("Measuring…") : awaiting
             return .init(value: cpu.map { MetricText.percent($0) } ?? loading,
                          progress: cpu, available: cpu != nil)
         case .thermal:
             let state = snapshot?.thermalPressure
             let celsius = snapshot?.celsius
             return .init(value: celsius.map(MetricText.temperature) ?? awaiting,
-                         subtitle: state?.rawValue ?? awaiting,
+                         subtitle: state?.label ?? awaiting,
                          statusColor: statusColor(state), available: celsius != nil)
         case .devices:
             let list = (snapshot?.devices ?? []) + [snapshot?.phone].compactMap { $0 }
             if !list.isEmpty {
                 let compact = list.map(\.level).joined(separator: " · ")
                 let names = list.map(\.name).joined(separator: " · ")
-                return .init(value: compact.count <= 21 ? compact : "Всего · \(list.count)",
+                return .init(value: compact.count <= 21 ? compact : L10n.text("Total · %@", list.count.formatted()),
                              subtitle: names)
             }
-            return .init(value: snapshot == nil || snapshot?.devicesSampling == true ? "Измеряем…" : "Нет данных", subtitle: "Bluetooth и iPhone", available: false)
+            let loading = snapshot?.devicesSampling == true ? L10n.text("Measuring…") : awaiting
+            return .init(value: loading, subtitle: L10n.text("Bluetooth and iPhone"), available: false)
         case .network:
-            return .init(value: snapshot?.network.map { "↓ " + MetricText.speed($0.received) } ?? "Скорость", available: snapshot?.network != nil)
+            return .init(value: snapshot?.network.map { "↓ " + MetricText.speed($0.received) } ?? L10n.text("Transfer rate"), available: snapshot?.network != nil)
         }
     }
 
@@ -371,37 +372,37 @@ struct MonitorView: View {
     private func detail(_ card: Card) -> some View {
         switch card {
         case .storage:
-            row("Общая ёмкость", snapshot?.storage.map { MetricText.bytes($0.total) })
-            row("Занято", snapshot?.storage.map { MetricText.bytes($0.used) })
+            row(L10n.text("Total capacity"), snapshot?.storage.map { MetricText.bytes($0.total) })
+            row(L10n.text("Used space"), snapshot?.storage.map { MetricText.bytes($0.used) })
         case .devices:
             if let phone = snapshot?.phone { row(phone.name, phone.level) }
             ForEach(Array((snapshot?.devices ?? []).enumerated()), id: \.offset) { _, device in
                 row(device.name, device.level)
             }
             if snapshot?.devicesSampling == true {
-                note("Обновляем показания…")
+                note(L10n.text("Refreshing readings…"))
             } else if snapshot?.devices?.isEmpty != false {
-                note("Нет показаний Bluetooth. Подключите устройство и проверьте, видит ли его macOS.")
+                note(L10n.text("No Bluetooth readings. Connect a device and check that macOS recognizes it."))
             }
             if snapshot?.phone == nil {
-                note("Для iPhone сохраните уровень заряда числом в iCloud Drive → Shortcuts → HealthMonitor.txt через «Команды».")
+                note(L10n.text("For iPhone, use Shortcuts to save the battery level as a number in iCloud Drive → Shortcuts → HealthMonitor.txt."))
             }
         case .memory:
-            note(monitor.needsMemory ? "Сохраните работу. Закройте лишние вкладки браузера или приложение, которое сейчас не нужно." : "macOS сама освобождает кэш. Закрывайте приложения только при нехватке памяти.")
+            note(monitor.needsMemory ? L10n.text("Save your work. Close browser tabs or quit an app you no longer need.") : L10n.text("macOS frees cached memory automatically. Quit apps if memory is low."))
             MemoryTools()
-            row("Сжатая память", snapshot?.memory.map { MetricText.memory($0.compressed) })
+            row(L10n.text("Compressed memory"), snapshot?.memory.map { MetricText.memory($0.compressed) })
         case .battery:
-            row("Циклы зарядки", snapshot?.battery?.cycles.map { String($0) } ?? healthFallback)
-            row("Состояние", snapshot?.battery?.condition ?? healthFallback)
+            row(L10n.text("Charge cycles"), snapshot?.battery?.cycles.map { String($0) } ?? healthFallback)
+            row(L10n.text("Condition"), snapshot?.battery?.condition ?? healthFallback)
         case .cpu:
             if let loads = snapshot?.processLoads {
-                Text("Процессы · \(loads.count)")
+                Text(L10n.text("Processes · %@", loads.count.formatted()))
                     .font(.system(size: 12, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(loads) { process in
-                            row(process.name, process.percent.map(MetricText.processPercent) ?? "Нет замера")
+                            row(process.name, process.percent.map { MetricText.processPercent($0) } ?? L10n.text("Unavailable"))
                                 .padding(.vertical, 5)
                                 .help(process.name)
                             Divider()
@@ -412,21 +413,21 @@ struct MonitorView: View {
                 }
                 .background(panel, in: RoundedRectangle(cornerRadius: 8))
                 .frame(height: 140)
-                .accessibilityLabel("Процессы по загрузке CPU")
-                note("100% соответствует одному ядру.")
+                .accessibilityLabel(L10n.text("Processes by CPU usage"))
+                note(L10n.text("100% represents one CPU core."))
             } else {
-                note(snapshot?.processesSampling == false ? "Список процессов недоступен" : "Измеряем…")
+                note(snapshot?.processesSampling == false ? L10n.text("Process list unavailable") : L10n.text("Measuring…"))
             }
         case .thermal:
-            note("Температура — максимум по доступным датчикам ядер. Статус нагрева сообщает macOS.")
-            row("Норма", "Тепловой нагрузки нет")
-            row("Повышенная", "Система нагрелась")
-            row("Высокая", "Возможны ограничения быстродействия")
-            row("Критическая", "Снизьте нагрузку и дайте Mac остыть")
+            note(L10n.text("Temperature is the highest available CPU core reading. macOS reports the thermal state."))
+            row(Pressure.normal.label, L10n.text("No thermal pressure"))
+            row(Pressure.elevated.label, L10n.text("The system is warm"))
+            row(Pressure.high.label, L10n.text("Performance may be limited"))
+            row(Pressure.critical.label, L10n.text("Reduce the workload and let your Mac cool down"))
         case .network:
-            let fallback = snapshot?.networkSampling == false ? "Нет данных" : "Измеряем…"
-            row("Приём", snapshot?.network.map { MetricText.speed($0.received) } ?? fallback)
-            row("Передача", snapshot?.network.map { MetricText.speed($0.sent) } ?? fallback)
+            let fallback = snapshot?.networkSampling == false ? L10n.text("No data") : L10n.text("Measuring…")
+            row(L10n.text("Download"), snapshot?.network.map { MetricText.speed($0.received) } ?? fallback)
+            row(L10n.text("Upload"), snapshot?.network.map { MetricText.speed($0.sent) } ?? fallback)
         }
     }
 
@@ -435,7 +436,7 @@ struct MonitorView: View {
             Text(label)
                 .foregroundStyle(secondaryText)
             Spacer(minLength: 4)
-            Text(value ?? (snapshot == nil ? "Измеряем…" : "Нет данных"))
+            Text(value ?? (snapshot == nil ? L10n.text("Measuring…") : L10n.text("No data")))
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
                 .layoutPriority(1)
