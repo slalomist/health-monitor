@@ -40,34 +40,46 @@ enum MetricMath {
 
 enum MetricText {
     static func memory(_ value: UInt64) -> String {
-        "\(number(Double(value) / 1_073_741_824, decimals: 1)) ГБ"
+        L10n.text("%@ GB", number(Double(value) / 1_073_741_824, decimals: 1))
     }
 
-    static func bytes(_ value: UInt64, locale: Locale = .init(identifier: "ru_RU")) -> String {
-        "\(number(Double(value) / 1_000_000_000, decimals: 1, locale: locale)) ГБ"
+    static func residentMemory(_ value: UInt64) -> String {
+        switch value {
+        case 1_073_741_824...: memory(value)
+        case 1_048_576...: L10n.text("%@ MB", number(Double(value) / 1_048_576, decimals: 1))
+        case 1_024...: L10n.text("%@ KB", number(Double(value) / 1_024, decimals: 0))
+        default: L10n.text("%@ B", number(Double(value), decimals: 0))
+        }
     }
 
-    static func percent(_ value: Double, locale: Locale = .init(identifier: "ru_RU")) -> String {
+    static func bytes(_ value: UInt64, locale: Locale = .current) -> String {
+        L10n.text("%@ GB", number(Double(value) / 1_000_000_000, decimals: 1, locale: locale))
+    }
+
+    static func percent(_ value: Double, locale: Locale = .current) -> String {
         "\(number(value, decimals: 0, locale: locale))%"
     }
 
-    static func processPercent(_ value: Double) -> String {
-        if value > 0, value < 0.01 { return "<0,01%" }
-        return "\(number(value, decimals: 2))%"
+    static func processPercent(_ value: Double, locale: Locale = .current) -> String {
+        if value > 0, value < 0.01 { return "<\(number(0.01, decimals: 2, locale: locale))%" }
+        return "\(number(value, decimals: 2, locale: locale))%"
     }
 
     static func temperature(_ value: Double) -> String {
         "\(number(value, decimals: 1)) °C"
     }
 
-    static func speed(_ value: Double) -> String {
-        if value >= 1_000_000 { return "\(number(value / 1_000_000, decimals: 1)) МБ/с" }
-        if value >= 1_000 { return "\(number(value / 1_000, decimals: 1)) КБ/с" }
-        return "\(number(value, decimals: 0)) Б/с"
+    static func speed(_ value: Double, locale: Locale = .current) -> String {
+        if value >= 1_000_000 {
+            return L10n.text("%@ MB/s", number(value / 1_000_000, decimals: 1, locale: locale))
+        }
+        if value >= 1_000 {
+            return L10n.text("%@ KB/s", number(value / 1_000, decimals: 1, locale: locale))
+        }
+        return L10n.text("%@ B/s", number(value, decimals: 0, locale: locale))
     }
 
-    private static func number(_ value: Double, decimals: Int,
-                               locale: Locale = .init(identifier: "ru_RU")) -> String {
+    private static func number(_ value: Double, decimals: Int, locale: Locale = .current) -> String {
         value.formatted(.number.precision(.fractionLength(0...decimals)).locale(locale))
     }
 }

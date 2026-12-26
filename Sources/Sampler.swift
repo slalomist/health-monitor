@@ -7,6 +7,15 @@ enum Pressure: String, Encodable {
     case high = "Высокая"
     case critical = "Критическая"
 
+    var label: String {
+        switch self {
+        case .normal: L10n.text("Normal")
+        case .elevated: L10n.text("Elevated")
+        case .high: L10n.text("High")
+        case .critical: L10n.text("Critical")
+        }
+    }
+
     static var thermal: Pressure? {
         switch ProcessInfo.processInfo.thermalState {
         case .nominal: .normal
@@ -431,8 +440,8 @@ private struct BatteryHealth {
             .flatMap { (0...100).contains($0) ? $0 : nil }
         let condition: String?
         switch health["sppower_battery_health"] as? String {
-        case "Good", "Normal", "sppower_battery_health_normal": condition = "Норма"
-        case "Service Recommended", "sppower_battery_health_service_recommended": condition = "Рекомендуется обслуживание"
+        case "Good", "Normal", "sppower_battery_health_normal": condition = L10n.text("Normal")
+        case "Service Recommended", "sppower_battery_health_service_recommended": condition = L10n.text("Service Recommended")
         default: condition = health["sppower_battery_health"] as? String
         }
         return .init(maximumCapacity: percentage, cycles: health["sppower_battery_cycle_count"] as? Int,

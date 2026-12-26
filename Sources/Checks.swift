@@ -2,9 +2,18 @@ import Foundation
 
 enum Checks {
     static func run() -> Int32 {
+        let language = Bundle.main.preferredLocalizations.first
+        let expected = UserDefaults.standard.string(forKey: "ExpectedLanguage")
+        let russian = language == "ru"
         let locale = Locale(identifier: "en_US_POSIX")
-        let memory = MetricText.memory(17_179_869_184) == "16 ГБ"
-        let formatting = MetricText.bytes(500_000_000_000, locale: locale) == "500 ГБ"
+        let russianLocale = Locale(identifier: "ru_RU")
+        let localization = (expected == nil || language == expected)
+            && Card.cpu.title == (russian ? "Процессор" : "CPU")
+            && Pressure.critical.label == (russian ? "Критическая" : "Critical")
+            && MetricText.speed(1_500_000, locale: russian ? russianLocale : locale)
+                == (russian ? "1,5 МБ/с" : "1.5 MB/s")
+        let memory = MetricText.memory(17_179_869_184) == (russian ? "16 ГБ" : "16 GB")
+        let formatting = MetricText.bytes(500_000_000_000, locale: locale) == (russian ? "500 ГБ" : "500 GB")
             && MetricText.percent(25, locale: locale) == "25%"
             && MetricMath.ratio(125_000_000_000, of: 500_000_000_000) == 25
             && MetricMath.ratio(0, of: 0) == nil
@@ -20,9 +29,10 @@ enum Checks {
             && MetricMath.processLoad(10, after: nil, elapsedTicks: 2) == nil
             && MetricMath.processLoad(0, after: 10, elapsedTicks: 2) == nil
             && MetricMath.processLoad(3, after: 0, elapsedTicks: 2) == 150
-            && MetricText.processPercent(0) == "0%"
-            && MetricText.processPercent(0.05) == "0,05%"
-            && MetricText.processPercent(0.001) == "<0,01%"
+            && MetricText.processPercent(0, locale: locale) == "0%"
+            && MetricText.processPercent(0.05, locale: locale) == "0.05%"
+            && MetricText.processPercent(0.05, locale: russianLocale) == "0,05%"
+            && MetricText.processPercent(0.001, locale: russianLocale) == "<0,01%"
 
         let rates = MetricMath.networkRate(
             ["en0": .init(first: 1_600, second: 800), "en1": .init(first: 8_000, second: 9_000)],
@@ -40,19 +50,21 @@ enum Checks {
             ],
             "device_not_connected": [["Offline": ["device_batteryLevelMain": 77]]]
         ]]])
-        let bluetooth = devices.map(\.level) == ["Л 44% · П 0% · Кейс 95%", "72%", "Нет данных"]
+        let bluetooth = devices.map(\.level) == (russian ? ["Л 44% · П 0% · Кейс 95%", "72%", "Нет данных"]
+                : ["L 44% · R 0% · Case 95%", "72%", "No data"])
             && DeviceCharge.percent(true) == nil && DeviceCharge.percent("-1") == nil
-        let phone = DeviceCharge.phone(text: "85%\n", age: 120) == .init(name: "iPhone · 2 мин назад", level: "85%")
+        let phone = DeviceCharge.phone(text: "85%\n", age: 120) == .init(name: russian ? "iPhone · 2 мин назад" : "iPhone · 2 min ago", level: "85%")
             && DeviceCharge.phone(text: "85", age: 86400) == nil
             && DeviceCharge.phone(text: "85", age: -1) == nil
             && DeviceCharge.phone(text: "bad", age: 1) == nil
         let pressure = !MonitorModel.needsMemory(nil) && !MonitorModel.needsMemory(.normal)
             && MonitorModel.needsMemory(.elevated) && MonitorModel.needsMemory(.critical)
-        var mouse = [DeviceCharge(name: "Magic Mouse (Александр)", level: "Нет данных")]
+        var mouse = [DeviceCharge(name: "Magic Mouse (Александр)", level: russian ? "Нет данных" : "No data")]
         let reading = DeviceCharge(name: mouse[0].name, level: "85%")
         DeviceCharge.merge(reading, into: &mouse)
         DeviceCharge.merge(reading, into: &mouse)
-        let checks = [("Magic Mouse HID fallback without duplicates", mouse == [reading]),
+        let checks = [("interface localization (\(language ?? "unknown"))", localization),
+                      ("Magic Mouse HID fallback without duplicates", mouse == [reading]),
                       ("connected devices and split charge", bluetooth),
                       ("iPhone freshness and validation", phone),
                       ("memory warning policy", pressure),

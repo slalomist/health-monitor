@@ -7,13 +7,13 @@ enum Card: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .devices: "Устройства"
-        case .storage: "Накопитель"
-        case .memory: "Память"
-        case .battery: "Аккумулятор"
-        case .cpu: "Процессор"
-        case .thermal: "Температура CPU"
-        case .network: "Сеть"
+        case .devices: L10n.text("Devices")
+        case .storage: L10n.text("Storage")
+        case .memory: L10n.text("Memory")
+        case .battery: L10n.text("Battery")
+        case .cpu: L10n.text("CPU")
+        case .thermal: L10n.text("CPU temperature")
+        case .network: L10n.text("Network")
         }
     }
 
@@ -158,11 +158,11 @@ final class LoginModel: ObservableObject {
 
     var message: String? {
         switch status {
-        case .enabled: return requested ? nil : "Автозапуск всё ещё включён в macOS."
-        case .requiresApproval: return "Подтвердите автозапуск в настройках macOS."
-        case .notRegistered: return requested ? "Автозапуск выключен в macOS." : nil
-        case .notFound: return requested ? "macOS не нашла службу автозапуска." : nil
-        @unknown default: return "Статус автозапуска недоступен."
+        case .enabled: return requested ? nil : L10n.text("Launch at login is still enabled in macOS.")
+        case .requiresApproval: return L10n.text("Approve launch at login in System Settings.")
+        case .notRegistered: return requested ? L10n.text("Launch at login is disabled in macOS.") : nil
+        case .notFound: return requested ? L10n.text("macOS could not find the login item.") : nil
+        @unknown default: return L10n.text("The login item status is unavailable.")
         }
     }
 
@@ -193,7 +193,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDeleg
         }
         statusItem = item
         monitor.observePressure { [weak item] warning in
-            let title = warning ? "Мало памяти. Закройте ненужные вкладки или приложения." : "Health Monitor"
+            let title = warning ? L10n.text("Memory is low. Close tabs or apps you no longer need.") : "Health Monitor"
             let icon = NSImage(systemSymbolName: warning ? "exclamationmark.triangle" : "waveform.path.ecg",
                                accessibilityDescription: title)
             icon?.isTemplate = true
@@ -258,7 +258,7 @@ struct HealthMonitor {
                     print(String(decoding: output, as: UTF8.self))
                     exit(0)
                 } catch {
-                    FileHandle.standardError.write(Data("Не удалось записать диагностический снимок.\n".utf8))
+                    FileHandle.standardError.write(Data(L10n.text("Could not write the diagnostic snapshot.\n").utf8))
                     exit(1)
                 }
             }

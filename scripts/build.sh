@@ -21,9 +21,10 @@ trap cleanup EXIT
 stage="$(mktemp -d "${TMPDIR:-/tmp}/health-monitor-build.XXXXXX")"
 app="$stage/Health Monitor.app"
 destination="$output/Health Monitor.app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/ru.lproj"
 
 cp -X "$root/Resources/Info.plist" "$app/Contents/Info.plist"
+cp -X "$root/Resources/Localizable.ru.strings" "$app/Contents/Resources/ru.lproj/Localizable.strings"
 /usr/bin/xcrun swiftc -swift-version 6 -O -target arm64-apple-macosx14.0 \
     -module-cache-path "$output/.module-cache" \
     -o "$app/Contents/MacOS/HealthMonitor" "$root"/Sources/*.swift

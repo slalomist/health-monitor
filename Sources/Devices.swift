@@ -22,11 +22,13 @@ struct DeviceCharge: Encodable, Equatable {
             guard let connected = section["device_connected"] as? [[String: [String: Any]]] else { continue }
             for device in connected {
                 for (name, info) in device {
-                    let parts = [("left", "Л"), ("right", "П"), ("case", "Кейс")].compactMap { key, label in
-                        percent(info["device_batteryLevel" + key.capitalized]).map { label + " " + $0 }
+                    let labels = [("Left", L10n.text("L")), ("Right", L10n.text("R")), ("Case", L10n.text("Case"))]
+                    let parts = labels.compactMap { key, label in
+                        percent(info["device_batteryLevel" + key]).map { label + " " + $0 }
                     }
                     let single = percent(info["device_batteryLevelMain"]) ?? percent(info["device_batteryLevel"])
-                    result.append(Self(name: name, level: parts.isEmpty ? single ?? "Нет данных" : parts.joined(separator: " · ")))
+                    let level = parts.isEmpty ? single ?? L10n.text("No data") : parts.joined(separator: " · ")
+                    result.append(Self(name: name, level: level))
                 }
             }
         }
@@ -64,14 +66,19 @@ struct DeviceCharge: Encodable, Equatable {
 
     static func merge(_ charge: Self, into result: inout [Self]) {
         if let index = result.firstIndex(where: { $0.name == charge.name }) {
-            if result[index].level == "Нет данных" { result[index] = charge }
+            if result[index].level == L10n.text("No data") { result[index] = charge }
         } else { result.append(charge) }
     }
 
     static func phone(text: String, age: TimeInterval) -> Self? {
         guard age >= 0, age < 86400, let value = percent(text) else { return nil }
         let minutes = Int(age / 60)
-        let when = minutes == 0 ? "только что" : minutes < 60 ? "\(minutes) мин назад" : "\(minutes / 60) ч назад"
+        let when: String
+        switch minutes {
+        case 0: when = L10n.text("just now")
+        case 1..<60: when = L10n.text("%@ min ago", minutes.formatted())
+        default: when = L10n.text("%@ hr ago", (minutes / 60).formatted())
+        }
         return Self(name: "iPhone · " + when, level: value)
     }
 
