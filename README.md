@@ -7,19 +7,23 @@ Health Monitor is a menu bar app for Apple silicon Macs. Click the pulse icon to
 ## Screenshots
 
 <p>
-  <img src="Resources/health-monitor-overview.png" width="360" alt="Dark panel showing CPU load, temperature, memory, disk space, battery, devices, and network">
-  <img src="Resources/health-monitor-details.png" width="360" alt="Light panel with expanded battery, device, and network readings">
+  <img src="Resources/health-monitor-overview-en.png" width="360" alt="Dark panel showing CPU load, temperature, memory, disk space, battery, devices, and network">
+  <img src="Resources/health-monitor-details-en.png" width="360" alt="Light panel with expanded battery, device, and network readings">
 </p>
 
-The screenshots show the Russian interface with sample readings.
+The screenshots show the app with sample readings.
 
 ## Install
 
-1. Download `Health-Monitor-1.1.1-macOS-arm64.zip` from the [v1.1.1 release](https://github.com/slalomist/health-monitor/releases/tag/v1.1.1).
+1. Download `Health-Monitor-1.2.0-macOS-arm64.zip` from the [v1.2.0 release](https://github.com/slalomist/health-monitor/releases/tag/v1.2.0).
 2. Unzip it, move `Health Monitor.app` to Applications, and open it.
 3. The app uses an ad hoc signature and has no Apple notarization. If macOS blocks the first launch, follow [Apple’s instructions for opening an app you trust](https://support.apple.com/en-us/102445).
 
-Requires an Apple silicon Mac with macOS 14 or later. Tested on a MacBook Air M4. The app interface is in Russian. You can change the login launch setting at the bottom of the panel.
+Requires an Apple silicon Mac with macOS 14 or later. Tested on a MacBook Air M4. You can change the login launch setting at the bottom of the panel.
+
+## Interface language
+
+Health Monitor supports English and Russian. On launch it follows the preferred language order in macOS and defaults to English if neither language is listed. To choose a language specifically for Health Monitor, use System Settings → General → Language & Region → Applications, then reopen the app. [Apple’s language settings guide](https://support.apple.com/guide/mac-help/change-the-system-language-mh26684/mac)
 
 ## What it monitors
 
