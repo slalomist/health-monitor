@@ -1,0 +1,489 @@
+import AppKit
+import ServiceManagement
+import SwiftUI
+
+
+// Use the property wrapper because the Command Line Tools omit SwiftUIMacros.
+typealias ViewState<Value> = SwiftUI.State<Value>
+struct MonitorView: View {
+    static let width: CGFloat = 384
+
+    @ObservedObject var monitor: MonitorModel
+    @ObservedObject var login: LoginModel
+    let close: () -> Void
+    let resize: (CGFloat) -> Void
+    @ViewState private var contentHeight: CGFloat = 340
+    @ViewState private var footerHeight: CGFloat = 52
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    private static let headerHeight: CGFloat = 66
+    private let cornerRadius: CGFloat = 17
+    private let spacing: CGFloat = 8
+    private var snapshot: Snapshot? { monitor.snapshot }
+    private var healthFallback: String {
+        snapshot?.healthSampling == false ? "Нет данных" : "Измеряем…"
+    }
+    private var accent: Color {
+        colorScheme == .dark ? Color(red: 0.49, green: 0.91, blue: 0.69)
+                             : Color(red: 0.07, green: 0.39, blue: 0.28)
+    }
+    private var panel: Color {
+        colorScheme == .dark ? Color(red: 0.080, green: 0.088, blue: 0.096)
+                             : Color(red: 0.942, green: 0.950, blue: 0.946)
+    }
+    private var cardFill: Color {
+        opaque ? panel : colorScheme == .dark ? .white.opacity(0.075) : .white.opacity(0.61)
+    }
+    private var secondaryText: Color {
+        colorScheme == .dark ? Color(red: 0.69, green: 0.73, blue: 0.72)
+                             : Color(red: 0.29, green: 0.34, blue: 0.32)
+    }
+    private var maximumHeight: CGFloat {
+        min(710, (NSScreen.main?.visibleFrame.height ?? 800) - 48)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            ScrollView {
+                VStack(spacing: spacing) {
+                    if monitor.needsMemory && !monitor.expanded.contains(.memory) {
+                        Button {
+                            monitor.toggle(.memory)
+                        } label: {
+                            Label("Мало памяти. Выберите, что закрыть", systemImage: "exclamationmark.triangle.fill")
+                                .font(.system(size: 12, weight: .medium))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.orange)
+                    }
+                    Grid(horizontalSpacing: spacing, verticalSpacing: spacing) {
+                        tileRow(.cpu, .thermal)
+                        tileRow(.memory, .storage)
+                    }
+                    wideCard(.battery)
+                    wideCard(.devices)
+                    wideCard(.network)
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 5)
+                .padding(.bottom, 1)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    contentHeight = ceil(height)
+                }
+            }
+            .frame(height: min(contentHeight, max(0, maximumHeight - Self.headerHeight - footerHeight)))
+            footer
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    footerHeight = ceil(height)
+                }
+        }
+        .frame(width: Self.width)
+        .background {
+            if opaque { panel }
+            else {
+                LinearGradient(colors: [accent.opacity(0.14), panel.opacity(0.74), panel.opacity(0.53)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+        }
+        .tint(accent)
+        .onExitCommand(perform: close)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            resize(ceil(height))
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 11) {
+            Image(systemName: "waveform.path.ecg")
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(accent)
+                .frame(width: 42, height: 42)
+                .modifier(GlassBadge(opaque: opaque))
+                .accessibilityHidden(true)
+            Text("Health Monitor")
+                .font(.system(size: 21, weight: .semibold, design: .rounded))
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button(action: close) {
+                Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
+                    .frame(width: 29, height: 29)
+                    .modifier(GlassBadge(opaque: opaque))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Закрыть панель")
+        }
+        .padding(.horizontal, 16)
+        .frame(height: Self.headerHeight)
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Divider()
+            HStack(spacing: 9) {
+                Toggle("Запускать при входе в macOS", isOn: Binding(
+                    get: { login.requested },
+                    set: { login.apply($0) }
+                ))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .font(.system(size: 11, weight: .medium))
+                Spacer(minLength: 0)
+                Button("Завершить") { NSApplication.shared.terminate(nil) }
+                    .controlSize(.small)
+            }
+            if let message = login.message {
+                Text(message)
+                    .font(.system(size: 11))
+                    .foregroundStyle(secondaryText)
+                HStack(spacing: 10) {
+                    if login.status == .requiresApproval {
+                        Button("Настройки macOS") { SMAppService.openSystemSettingsLoginItems() }
+                    }
+                    if login.canRetry {
+                        Button("Повторить") { login.apply(login.requested) }
+                    }
+                }
+                .controlSize(.small)
+            } else if login.failed {
+                Button("Повторить настройку автозапуска") { login.apply(login.requested) }
+                    .controlSize(.small)
+            }
+        }
+        .padding(.horizontal, 15)
+        .padding(.vertical, 10)
+    }
+
+    @ViewBuilder
+    private func tileRow(_ first: Card, _ second: Card) -> some View {
+        GridRow(alignment: .top) {
+            metricButton(first, tile: true)
+            metricButton(second, tile: true)
+        }
+        ForEach([first, second], id: \.self) { card in
+            if monitor.expanded.contains(card) {
+                detailContent(card)
+                    .background(cardFill, in: RoundedRectangle(cornerRadius: cornerRadius))
+                    .gridCellColumns(2)
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    private func wideCard(_ card: Card) -> some View {
+        VStack(spacing: 0) {
+            metricButton(card, tile: false)
+            if monitor.expanded.contains(card) {
+                Divider().padding(.horizontal, 12)
+                detailContent(card)
+                    .transition(.opacity)
+            }
+        }
+        .background(cardFill, in: RoundedRectangle(cornerRadius: cornerRadius))
+    }
+
+    private func metricButton(_ card: Card, tile: Bool) -> some View {
+        let open = monitor.expanded.contains(card)
+        let metric = summary(card)
+        return Button {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                monitor.toggle(card)
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                if tile {
+                    HStack(spacing: 5) {
+                        metricIcon(card)
+                        Text(card.title)
+                            .font(.system(size: 12, weight: .semibold))
+                        Spacer(minLength: 0)
+                        chevron(open)
+                    }
+                    metricValue(metric, size: 21)
+                        .padding(.top, 3)
+                    if let subtitle = metric.subtitle {
+                        Text(subtitle)
+                            .font(.system(size: 11))
+                            .foregroundStyle(metric.statusColor ?? secondaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                    Spacer(minLength: 0)
+                    meter(metric.progress)
+                } else {
+                    HStack(spacing: 8) {
+                        metricIcon(card)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(card.title)
+                                .font(.system(size: 12, weight: .semibold))
+                            if let subtitle = metric.subtitle {
+                                Text(subtitle)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(secondaryText)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                            }
+                        }
+                        Spacer(minLength: 2)
+                        metricValue(metric, size: card == .network || metric.value.count > 10 ? 12 : 17)
+                            .fixedSize(horizontal: true, vertical: false)
+                        chevron(open)
+                    }
+                    meter(metric.progress)
+                }
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: tile ? 96 : 42, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CardButtonStyle())
+        .background {
+            if tile {
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(cardFill)
+                    .strokeBorder(open ? accent.opacity(0.65) : Color.primary.opacity(0.10))
+            }
+        }
+        .accessibilityLabel(card.title)
+        .accessibilityValue(([metric.value, metric.subtitle].compactMap { $0 } + [open ? "Раскрыто" : "Свёрнуто"]).joined(separator: ", "))
+        .accessibilityHint(open ? "Свернуть подробности" : "Показать подробности")
+    }
+
+    private func metricIcon(_ card: Card) -> some View {
+        Image(systemName: card.symbol)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(accent)
+            .frame(width: 17)
+            .accessibilityHidden(true)
+    }
+
+    private func chevron(_ open: Bool) -> some View {
+        Image(systemName: "chevron.down")
+            .font(.system(size: 9, weight: .semibold))
+            .rotationEffect(.degrees(open ? 180 : 0))
+            .foregroundStyle(secondaryText)
+            .accessibilityHidden(true)
+    }
+
+    private func metricValue(_ metric: Summary, size: CGFloat) -> some View {
+        Text(metric.value)
+            .font(.system(size: metric.available ? size : min(size, 13), weight: .semibold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(metric.available ? Color.primary : secondaryText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.76)
+    }
+
+    @ViewBuilder
+    private func meter(_ progress: Double?) -> some View {
+        if let progress {
+            GeometryReader { geometry in
+                Capsule()
+                    .fill(Color.primary.opacity(0.10))
+                    .overlay(alignment: .leading) {
+                        Capsule()
+                            .fill(accent)
+                            .frame(width: geometry.size.width * min(max(progress / 100, 0), 1))
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: progress)
+                    }
+            }
+            .frame(height: 3)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func detailContent(_ card: Card) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            detail(card)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private struct Summary {
+        let value: String
+        var subtitle: String?
+        var progress: Double?
+        var statusColor: Color?
+        var available = true
+    }
+
+    private func summary(_ card: Card) -> Summary {
+        let awaiting = snapshot == nil ? "Измеряем…" : "Нет данных"
+        switch card {
+        case .storage:
+            guard let disk = snapshot?.storage,
+                  let free = disk.availablePercent else {
+                return .init(value: awaiting, subtitle: "Свободно", available: false)
+            }
+            return .init(value: MetricText.bytes(disk.available),
+                         subtitle: "Свободно · " + MetricText.percent(free), progress: free)
+        case .memory:
+            let pressure = monitor.pressure
+            let pressureText = pressure.map { "Нагрузка · " + $0.rawValue } ?? "Использовано"
+            guard let memory = snapshot?.memory else {
+                return .init(value: awaiting, subtitle: pressureText, statusColor: statusColor(pressure), available: false)
+            }
+            return .init(value: "\(MetricText.memory(memory.used)) / \(MetricText.memory(memory.total))",
+                         subtitle: pressureText, progress: MetricMath.ratio(memory.used, of: memory.total),
+                         statusColor: statusColor(pressure))
+        case .battery:
+            let battery = snapshot?.battery
+            let charge = battery?.charge
+            let capacity = battery?.maximumCapacity.map { MetricText.percent($0) } ?? healthFallback
+            let power = battery?.onAC.map { $0 ? "От сети" : "От батареи" }
+                ?? (snapshot == nil ? "" : "Питание неизвестно")
+            let subtitle = ([power, "Макс. ёмкость \(capacity)"].filter { !$0.isEmpty }).joined(separator: " · ")
+            return .init(value: charge.map { MetricText.percent($0) } ?? awaiting, subtitle: subtitle,
+                         progress: charge, available: charge != nil)
+        case .cpu:
+            let cpu = snapshot?.cpu
+            let loading = snapshot?.cpuSampling == true ? "Измеряем…" : awaiting
+            return .init(value: cpu.map { MetricText.percent($0) } ?? loading,
+                         progress: cpu, available: cpu != nil)
+        case .thermal:
+            let state = snapshot?.thermalPressure
+            let celsius = snapshot?.celsius
+            return .init(value: celsius.map(MetricText.temperature) ?? awaiting,
+                         subtitle: state?.rawValue ?? awaiting,
+                         statusColor: statusColor(state), available: celsius != nil)
+        case .devices:
+            let list = (snapshot?.devices ?? []) + [snapshot?.phone].compactMap { $0 }
+            if !list.isEmpty {
+                let compact = list.map(\.level).joined(separator: " · ")
+                let names = list.map(\.name).joined(separator: " · ")
+                return .init(value: compact.count <= 21 ? compact : "Всего · \(list.count)",
+                             subtitle: names)
+            }
+            return .init(value: snapshot == nil || snapshot?.devicesSampling == true ? "Измеряем…" : "Нет данных", subtitle: "Bluetooth и iPhone", available: false)
+        case .network:
+            return .init(value: snapshot?.network.map { "↓ " + MetricText.speed($0.received) } ?? "Скорость", available: snapshot?.network != nil)
+        }
+    }
+
+    @ViewBuilder
+    private func detail(_ card: Card) -> some View {
+        switch card {
+        case .storage:
+            row("Общая ёмкость", snapshot?.storage.map { MetricText.bytes($0.total) })
+            row("Занято", snapshot?.storage.map { MetricText.bytes($0.used) })
+        case .devices:
+            if let phone = snapshot?.phone { row(phone.name, phone.level) }
+            ForEach(Array((snapshot?.devices ?? []).enumerated()), id: \.offset) { _, device in
+                row(device.name, device.level)
+            }
+            if snapshot?.devicesSampling == true {
+                note("Обновляем показания…")
+            } else if snapshot?.devices?.isEmpty != false {
+                note("Нет показаний Bluetooth. Подключите устройство и проверьте, видит ли его macOS.")
+            }
+            if snapshot?.phone == nil {
+                note("Для iPhone сохраните уровень заряда числом в iCloud Drive → Shortcuts → HealthMonitor.txt через «Команды».")
+            }
+        case .memory:
+            note(monitor.needsMemory ? "Сохраните работу. Закройте лишние вкладки браузера или приложение, которое сейчас не нужно." : "macOS сама освобождает кэш. Закрывайте приложения только при нехватке памяти.")
+            MemoryTools()
+            row("Сжатая память", snapshot?.memory.map { MetricText.memory($0.compressed) })
+        case .battery:
+            row("Циклы зарядки", snapshot?.battery?.cycles.map { String($0) } ?? healthFallback)
+            row("Состояние", snapshot?.battery?.condition ?? healthFallback)
+        case .cpu:
+            if let loads = snapshot?.processLoads {
+                Text("Процессы · \(loads.count)")
+                    .font(.system(size: 12, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(loads) { process in
+                            row(process.name, process.percent.map(MetricText.processPercent) ?? "Нет замера")
+                                .padding(.vertical, 5)
+                                .help(process.name)
+                            Divider()
+                        }
+                    }
+                    .padding(.leading, 9)
+                    .padding(.trailing, 11)
+                }
+                .background(panel, in: RoundedRectangle(cornerRadius: 8))
+                .frame(height: 140)
+                .accessibilityLabel("Процессы по загрузке CPU")
+                note("100% соответствует одному ядру.")
+            } else {
+                note(snapshot?.processesSampling == false ? "Список процессов недоступен" : "Измеряем…")
+            }
+        case .thermal:
+            note("Температура — максимум по доступным датчикам ядер. Статус нагрева сообщает macOS.")
+            row("Норма", "Тепловой нагрузки нет")
+            row("Повышенная", "Система нагрелась")
+            row("Высокая", "Возможны ограничения быстродействия")
+            row("Критическая", "Снизьте нагрузку и дайте Mac остыть")
+        case .network:
+            let fallback = snapshot?.networkSampling == false ? "Нет данных" : "Измеряем…"
+            row("Приём", snapshot?.network.map { MetricText.speed($0.received) } ?? fallback)
+            row("Передача", snapshot?.network.map { MetricText.speed($0.sent) } ?? fallback)
+        }
+    }
+
+    private func row(_ label: String, _ value: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(label)
+                .foregroundStyle(secondaryText)
+            Spacer(minLength: 4)
+            Text(value ?? (snapshot == nil ? "Измеряем…" : "Нет данных"))
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .layoutPriority(1)
+        }
+        .font(.system(size: 11))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundStyle(secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func statusColor(_ pressure: Pressure?) -> Color? {
+        switch pressure {
+        case .normal: return colorScheme == .dark ? Color(red: 0.52, green: 0.84, blue: 0.66)
+                                                    : Color(red: 0.12, green: 0.38, blue: 0.25)
+        case .elevated: return colorScheme == .dark ? Color(red: 0.97, green: 0.77, blue: 0.42)
+                                                      : Color(red: 0.48, green: 0.30, blue: 0.08)
+        case .high, .critical: return colorScheme == .dark ? Color(red: 1, green: 0.65, blue: 0.63)
+                                                             : Color(red: 0.64, green: 0.19, blue: 0.23)
+        case nil: return nil
+        }
+    }
+}
+
+private struct CardButtonStyle: ButtonStyle {
+    @ViewState private var hover = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(Color.primary.opacity(configuration.isPressed ? 0.09 : hover ? 0.04 : 0),
+                        in: RoundedRectangle(cornerRadius: 17))
+            .onHover { hover = $0 }
+    }
+}
+
+
+private struct GlassBadge: ViewModifier {
+    let opaque: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(macOS 26, *), !opaque {
+            content.glassEffect(.regular, in: Circle())
+        } else {
+            content.background(Color.primary.opacity(0.08), in: Circle())
+        }
+    }
+}
